@@ -1,3 +1,5 @@
+import { GameRoom } from './room.js';
+export { GameRoom };
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers}});
 const enc=new TextEncoder();
 async function signature(secret,text){const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(text)))).map(x=>x.toString(16).padStart(2,'0')).join('');}
@@ -6,6 +8,16 @@ const cookie=(value,maxAge)=>`beatline_admin=${value}; HttpOnly; Secure; SameSit
 const originOK=request=>{const o=request.headers.get('Origin');return o===new URL(request.url).origin;};
 async function upstream(env,body){const response=await fetch(env.MUSICYEAR_API_URL,{method:body?'POST':'GET',headers:body?{'Content-Type':'text/plain;charset=utf-8'}:{},body:body?JSON.stringify({...body,apiKey:env.MUSICYEAR_API_KEY}):undefined,redirect:'follow'});if(!response.ok)throw Error('Google API HTTP '+response.status);const data=await response.json();if(!data||typeof data.success!=='boolean')throw Error('Invalid Google API response');return data;}
 export default {async fetch(request,env){const url=new URL(request.url);if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(request);
+if(url.pathname.startsWith('/api/room/')){
+  const parts=url.pathname.split('/');const action=parts[3];let code=String(url.searchParams.get('code')||'').toUpperCase();
+  if(action==='create'){if(request.method!=='POST')return json({error:'Method not allowed'},405);const b=await request.json();for(let i=0;i<8;i++){code=String(100000+Math.floor(Math.random()*900000));const stub=env.ROOMS.getByName(code);const check=await stub.fetch('https://room.internal/exists');if((await check.json()).exists)continue;const res=await stub.fetch(new Request('https://room.internal/join',{method:'POST',body:JSON.stringify({...b,create:true,code})}));if(res.ok)return res;}return json({error:'無法建立房間'},503);}
+  if(!/^\d{6}$/.test(code))return json({error:'房間代碼須為六位數'},400);
+  const stub=env.ROOMS.getByName(code);const target=new URL('https://room.internal/'+(action==='join'?'join':action==='start'?'start':action==='action'?'action':action==='ws'?'ws':'state'));
+  for(const [k,v] of url.searchParams)if(k!=='code')target.searchParams.set(k,v);
+  if(action==='start'){const b=await request.json();try{const data=await upstream(env);if(!data.success)throw Error('API failed');b.songs=data.songs;return stub.fetch(new Request(target,{method:'POST',body:JSON.stringify(b)}));}catch(e){return json({error:'無法取得歌曲資料'},502);}}
+  return stub.fetch(new Request(target,request));
+}
+
 const path=url.pathname;const method=request.method;
 if(path==='/api/songs'&&method==='GET'){try{const result=await upstream(env);return json(result,result.success?200:502);}catch(e){console.error(e);return json({success:false,error:'無法讀取 Google Sheets'},502);}}
 if(path==='/api/admin/status'&&method==='GET')return json({authenticated:await authorized(request,env)});
