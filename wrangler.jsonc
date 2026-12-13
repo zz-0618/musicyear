@@ -5,5 +5,9 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
+  },
+  "vars": {
+    "MUSICYEAR_API_KEY": "Midii520",
+    "MUSICYEAR_API_URL": "https://script.google.com/macros/s/AKfycbxq1sRVLjmSMqCm2s1sPCfdkDgpphJacHRCxOWx31h4WcI3Q8v8xaUOh_D67x_5kxO4/exec"
   }
 }
