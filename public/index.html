@@ -33,7 +33,7 @@ html,body{max-width:100%;overflow-x:clip}
 <script>
 const $=id=>document.getElementById(id), escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DEMO=[{id:'demo1',genre:'kpop',artist:'示範歌手 A',title:'示範歌曲 A',year:2000,videoId:'',chorusStart:45},{id:'demo2',genre:'kpop',artist:'示範歌手 B',title:'示範歌曲 B',year:2003,videoId:'',chorusStart:40},{id:'demo3',genre:'kpop',artist:'示範歌手 C',title:'示範歌曲 C',year:2008,videoId:'',chorusStart:55},{id:'demo4',genre:'kpop',artist:'示範歌手 D',title:'示範歌曲 D',year:2012,videoId:'',chorusStart:60},{id:'demo5',genre:'kpop',artist:'示範歌手 E',title:'示範歌曲 E',year:2018,videoId:'',chorusStart:45},{id:'demo6',genre:'rap',artist:'示範饒舌歌手 A',title:'示範饒舌 A',year:2001,videoId:'',chorusStart:45},{id:'demo7',genre:'rap',artist:'示範饒舌歌手 B',title:'示範饒舌 B',year:2005,videoId:'',chorusStart:50},{id:'demo8',genre:'rap',artist:'示範饒舌歌手 C',title:'示範饒舌 C',year:2011,videoId:'',chorusStart:55},{id:'demo9',genre:'rap',artist:'示範饒舌歌手 D',title:'示範饒舌 D',year:2016,videoId:'',chorusStart:60},{id:'demo10',genre:'rap',artist:'示範饒舌歌手 E',title:'示範饒舌 E',year:2022,videoId:'',chorusStart:45}];
-let songs=[];let genre='kpop',mode='full',playMode='local',game=null,selected=null,intercept=null,guessUsed=false,used=new Set(),player=null,clipTimer=null;
+let localInterceptSlot=null;let songs=[];let genre='kpop',mode='full',playMode='local',game=null,selected=null,intercept=null,guessUsed=false,used=new Set(),player=null,clipTimer=null;
 function save(){}function choice(id,cb){$(id).addEventListener('click',e=>{let b=e.target.closest('button[data-value]');if(!b)return;[...$(id).querySelectorAll('button')].forEach(x=>x.classList.toggle('active',x===b));cb(b.dataset.value);updateSetup()})}choice('genres',v=>genre=v);choice('modes',v=>mode=v);choice('playModes',v=>{playMode=v;$('setup').classList.toggle('online-selected',v==='online');$('onlineSetup').classList.toggle('hidden',v!=='online');$('playModeInfo').textContent=v==='local'?'所有玩家共用一台裝置輪流操作，現在即可遊玩。':'每位玩家用自己的手機加入同一房間，房主開始遊戲。';});
 function names(){let n=+$('count').value,old=[...$('names').querySelectorAll('input')].map(x=>x.value);$('names').innerHTML=Array.from({length:n},(_,i)=>`<div class="field"><label>玩家 ${i+1} 名稱</label><input class="pname" maxlength="20" value="${escapeHtml(old[i]||'玩家 '+(i+1))}"></div>`).join('');updateSetup()}$('count').addEventListener('change',names);
 function updateSetup(){let n=songs.filter(s=>s.genre===genre).length,p=+$('count').value;$('setupNote').textContent=`目前 ${genre==='kpop'?'K-POP':'華語饒舌'} 曲庫有 ${n} 首。${n<p+1?'歌曲不足：至少需要玩家人數 + 1 首才能開始。':''}`;$('start').disabled=n<p+1||playMode==='online';$('start').textContent=playMode==='online'?'請在上方建立或加入線上房間':'開始同機遊戲 →'}
@@ -47,6 +47,17 @@ function slots(cards,kind){return Array.from({length:cards.length+1},(_,i)=>`<bu
 function render(){let p=game.players[game.turn];$('gameMeta').textContent=`${genre==='kpop'?'K-POP':'華語饒舌'} · ${({full:'全曲',intro:'開頭',chorus:'副歌'})[mode]} · 第 ${game.round} 回合`;$('turnTitle').textContent=`輪到 ${p.name}`;$('players').innerHTML=game.players.map((x,i)=>`<div class="player ${i===game.turn?'current':''}"><b>${escapeHtml(x.name)} ${i===game.turn?'●':''}</b><div class="stat">🃏 ${x.cards.length} / 10 張　🪙 ${x.tokens} 枚</div></div>`).join('');$('ownerPill').textContent=p.name+' 的牌列';$('timeline').innerHTML=slots(p.cards,'main');$('timeline').querySelectorAll('.slot').forEach(b=>{b.addEventListener('click',()=>{if(intercept)return;selected=+b.dataset.slot;if(localInterceptSlot===selected)localInterceptSlot=null;renderSlots()});b.addEventListener('dragover',e=>e.preventDefault());b.addEventListener('drop',e=>{e.preventDefault();if(intercept)return;selected=+b.dataset.slot;if(localInterceptSlot===selected)localInterceptSlot=null;renderSlots()})});$('mystery').draggable=true;$('mystery').ondragstart=e=>e.dataTransfer.setData('text/plain','mystery');renderSlots();$('interceptor').innerHTML='<option value="">選擇攔截玩家</option>'+game.players.map((x,i)=>i!==game.turn?`<option value="${i}" ${x.tokens<1?'disabled':''}>${escapeHtml(x.name)}（${x.tokens} 🪙）</option>`:'').join('');renderLocalInterceptSlots();$('intercept').disabled=!!intercept;$('interceptor').disabled=!!intercept;$('interceptSlot').querySelectorAll('button').forEach(b=>b.disabled=!!intercept||+b.dataset.slot===selected);$('skip').disabled=p.tokens<1;$('discardCount').textContent=game.discard.length;$('discardList').textContent=game.discard.slice(-5).map(s=>`${s.year} ${s.artist} - ${s.title}`).join(' / ')||'尚無棄牌';$('audioNote').textContent=game.current.videoId?'正在準備播放器，請按播放歌曲。':'這張沒有設定 YouTube 音源，無法播放。';prepareLocalPlayer();}
 function renderSlots(){$('timeline').querySelectorAll('.slot').forEach(b=>b.classList.toggle('selected',+b.dataset.slot===selected));$('slotHint').textContent=selected===null?'尚未選擇位置':`已選位置 ${selected+1}`;$('confirm').disabled=selected===null;renderLocalInterceptSlots()}
 function norm(s){return String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')}
+function renderLocalInterceptSlots(){
+  if(!game)return;
+  const owner=game.players[game.turn],target=$('interceptSlot');
+  target.innerHTML=Array.from({length:owner.cards.length+1},(_,i)=>{
+    const occupied=i===selected;
+    return `<button type="button" class="slot ${occupied?'owner-choice':localInterceptSlot===i?'selected':''}" data-slot="${i}" ${occupied||intercept?'disabled':''}>${occupied?'原玩家已選':`位置 ${i+1}`}</button>${i<owner.cards.length?card(owner.cards[i]):''}`;
+  }).join('');
+  target.querySelectorAll('button[data-slot]:not(:disabled)').forEach(button=>{
+    button.addEventListener('click',()=>{localInterceptSlot=Number(button.dataset.slot);renderLocalInterceptSlots();});
+  });
+}
 function renderTokenCounts(){let p=game.players[game.turn];$('skip').disabled=p.tokens<1;$('players').innerHTML=game.players.map((x,i)=>`<div class="player ${i===game.turn?'current':''}"><b>${escapeHtml(x.name)}</b><div class="stat">🃏 ${x.cards.length}/10　🪙 ${x.tokens}</div></div>`).join('');}
 $('intercept').onclick=()=>{if(intercept)return;let i=+$('interceptor').value;if($('interceptor').value===''||i===game.turn||!game.players[i]||game.players[i].tokens<1){$('interceptMsg').textContent='請選擇有代幣的其他玩家';return}game.players[i].tokens--;if(localInterceptSlot===null||localInterceptSlot===selected){$('interceptMsg').textContent='請選擇不同於原玩家的位置';game.players[i].tokens++;return;}intercept={player:i,slot:localInterceptSlot};$('interceptMsg').textContent=`${game.players[i].name} 已押注位置 ${intercept.slot+1}，代幣已扣除。`;$('intercept').disabled=true;renderTokenCounts()};
 function reveal(heading,body){
@@ -154,6 +165,14 @@ async function refreshSongs(){try{const data=await api('/api/songs');songs=data.
   alignAnswerPickers();
 
   $('genres').addEventListener('click',()=>{refreshTitleChoices('guessTitle');artistPickers.guessArtist.reset()});
+function artistCorrectForSong(song,chosenArtists){
+  const actual=new Set(splitArtists(song.artist).map(norm).filter(Boolean));
+  const aliases=Array.isArray(song.artistAliases)?song.artistAliases:[song.artistAliases];
+  const mandatory=aliases.flatMap(value=>String(value||'').split(/[、,，]/).map(v=>norm(v)).filter(Boolean));
+  const required=mandatory.length?mandatory:[...actual];
+  const chosen=new Set((Array.isArray(chosenArtists)?chosenArtists:splitArtists(chosenArtists)).map(norm).filter(Boolean));
+  return required.length>0&&required.every(name=>chosen.has(name))&&[...chosen].every(name=>actual.has(name));
+}
 function renderLibrary(){updateSetup()}
 names();refreshSongs();
 let roomSession=null,roomSocket=null,roomState=null,roomSlot=null,roomInterceptSlot=null,roomReconnect=null,roomLastGuessKey=null;
