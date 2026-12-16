@@ -1,7 +1,7 @@
 const J=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 const clean=x=>String(x||'').trim().slice(0,40);
 const artistParts=x=>Array.isArray(x)?x.flatMap(artistParts):String(x||'').split(/[,，、;；]/).map(v=>v.trim()).filter(Boolean);
-const artistMatch=(song,selected)=>{const valid=new Set([...artistParts(song.artist),...artistParts(song.artistAliases)].map(norm).filter(Boolean));const chosen=artistParts(selected).map(norm).filter(Boolean);return chosen.length>0&&chosen.some(x=>valid.has(x))&&chosen.every(x=>valid.has(x));};
+const artistMatch=(song,selected)=>{const all=new Set(artistParts(song.artist).map(norm).filter(Boolean));const required=artistParts(song.artistAliases).map(norm).filter(Boolean);const needed=required.length?required:[...all];const chosen=new Set(artistParts(selected).map(norm).filter(Boolean));return needed.length>0&&needed.every(x=>chosen.has(x))&&[...chosen].every(x=>all.has(x));};
 const norm=x=>String(x||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
 const correct=(cards,s,slot)=>Number.isInteger(slot)&&slot>=0&&slot<=cards.length&&(!cards[slot-1]||cards[slot-1].year<=s.year)&&(!cards[slot]||s.year<=cards[slot].year);
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
@@ -29,7 +29,7 @@ if(b.type==='skip'){if(id!==current.id||r.submission||r.interception)return J({e
   else if(b.type==='select'){if(id!==current.id||r.submission)return J({error:'目前不能選位置'},409);const slot=Number(b.slot);if(!Number.isInteger(slot)||slot<0||slot>current.cards.length)return J({error:'位置不正確'},400);r.selectedSlot=slot;}
   else if(b.type==='submit'){if(id!==current.id||r.submission)return J({error:'目前不能提交'},409);const slot=Number(b.slot);if(!Number.isInteger(slot)||slot<0||slot>current.cards.length)return J({error:'請選擇位置'},400);r.selectedSlot=slot;r.submission={playerId:id,slot,artist:Array.isArray(b.artist)?b.artist.map(clean).slice(0,20):artistParts(clean(b.artist)),title:clean(b.title)};this.maybeSettle(r);}
 else if(b.type==='decline'){if(id===current.id||!r.submission||member.tokens<1||(r.declined||[]).includes(id)||r.interception?.playerId===id)return J({error:'目前無法放棄攔截'},409);r.declined=r.declined||[];if(!r.declined.includes(id))r.declined.push(id);this.maybeSettle(r);}
-  else if(b.type==='intercept'){if(id===current.id||r.interception||!r.submission||(r.declined||[]).includes(id)||member.tokens<1)return J({error:'無法攔截'},409);const slot=Number(b.slot);if(!Number.isInteger(slot)||slot<0||slot>current.cards.length)return J({error:'攔截位置不正確'},400);member.tokens--;r.interception={playerId:id,slot};this.maybeSettle(r);}
+  else if(b.type==='intercept'){if(id===current.id||r.interception||!r.submission||(r.declined||[]).includes(id)||member.tokens<1)return J({error:'無法攔截'},409);const slot=Number(b.slot);if(!Number.isInteger(slot)||slot<0||slot>current.cards.length||slot===r.selectedSlot)return J({error:'攔截位置不正確，不能選擇原玩家的位置'},400);member.tokens--;r.interception={playerId:id,slot};this.maybeSettle(r);}
 
 else return J({error:'操作不支援'},400);
 }else if(r.phase==='reveal'&&b.type==='next'&&id===r.host){if(r.winner||!r.deck.length){r.phase='ended';}else{r.turn=(r.turn+1)%r.players.length;r.round++;r.current=r.deck.pop();r.submission=null;r.selectedSlot=null;r.declined=[];r.interception=null;r.result=null;r.phase='playing';}}
