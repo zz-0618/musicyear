@@ -19,6 +19,18 @@ if(url.pathname.startsWith('/api/room/')){
 }
 
 const path=url.pathname;const method=request.method;
+  if(path==='/api/feedback'&&method==='POST'){
+    if(!originOK(request))return json({success:false,error:'來源不符'},403);
+    if(!env.MUSICYEAR_API_KEY||!env.MUSICYEAR_API_URL)return json({success:false,error:'Worker 設定不完整'},503);
+    try{
+      if(Number(request.headers.get('Content-Length')||0)>12000)return json({success:false,error:'內容過長'},413);
+      const b=await request.json();
+      const email=String(b.email||'').trim(),nickname=String(b.nickname||'').trim(),type=String(b.type||''),content=String(b.content||'').trim();
+      if(email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!nickname||nickname.length>50||!['遊玩方式','遊玩介面','手機連線','曲庫資料錯誤','曲庫新增建議','其他'].includes(type)||!content||content.length>5000)return json({success:false,error:'請確認回報欄位'},400);
+      const result=await upstream(env,{action:'feedback',feedback:{email,nickname,type,content}});
+      return json(result,result.success?200:400);
+    }catch(e){console.error(e);return json({success:false,error:'回報送出失敗'},502);}
+  }
 if(path==='/api/songs'&&method==='GET'){try{const result=await upstream(env);return json(result,result.success?200:502);}catch(e){console.error(e);return json({success:false,error:'無法讀取 Google Sheets'},502);}}
 if(path==='/api/admin/status'&&method==='GET')return json({authenticated:await authorized(request,env)});
 if(path==='/api/admin/login'&&method==='POST'){
